@@ -170,7 +170,7 @@ class Sim:
 
     def _new_scan(self, t0):
         l = self.p["lidar"]; self.sT = max(.05, l["period"] + l["period_jitter"] * self.rng.standard_normal()); self.s0 = t0
-        self.sN = int(round(l["sample_hz"] * self.sT)); self.sR = np.full(self.sN, np.inf); self.sC = np.ones(self.sN); self.si = 0
+        self.sN = int(round(l["sample_hz"] * self.sT)); self.sR = np.full(self.sN, np.inf); self.sC = np.ones(self.sN); self.sB = np.zeros(self.sN, bool); self.si = 0
 
     def _lidar_chunk(self):
         t = self.t; step = SUB * DT; hi = int(np.clip(math.ceil((t + step - self.s0) / self.sT * self.sN), 0, self.sN))
@@ -181,18 +181,24 @@ class Sim:
             o = self.d.xpos[self.b_robot] + R @ (0, 0, self.lz) + R @ (self.twist()[0] * step / 2, 0, 0)
             r = np.empty(len(a)); g = np.empty(len(a), np.int32); nr = np.empty(3 * len(a))
             mujoco.mj_multiRay(self.m, self.d, o, v.ravel(), mjcf.LIDAR_GROUPS, True, self.b_robot, g, r, nr, len(a), self.p["lidar"]["range_max"])
-            self.sR[self.si:hi] = np.where(g >= 0, r, np.inf); self.sC[self.si:hi] = np.where(g >= 0, np.abs(np.einsum("ij,ij->i", v, nr.reshape(-1, 3))), 1); self.si = hi
+            self.sR[self.si:hi] = np.where(g >= 0, r, np.inf); self.sC[self.si:hi] = np.where(g >= 0, np.abs(np.einsum("ij,ij->i", v, nr.reshape(-1, 3))), 1); self.sB[self.si:hi] = self._bad_patch(o[:2] + v[:, :2] * np.where(g >= 0, r, 0)[:, None]); self.si = hi
         if self.si >= self.sN: self._finish_scan(); self._new_scan(self.s0 + self.sT)
+
+    def _bad_patch(self, P):
+        """Is this spot of wall one the lidar mostly fails on? Fixed per world spot and seed, as in the bags, where the same rays stay dark."""
+        q = np.floor(P / self.p["lidar"]["patch"]).astype(np.int64); h = (q[:, 0] * 73856093 ^ q[:, 1] * 19349663 ^ (self.seed + 1) * 83492791) & 0xFFFFFFFF
+        h = ((h ^ (h >> 15)) * 2246822519) & 0xFFFFFFFF; h = ((h ^ (h >> 13)) * 3266489917) & 0xFFFFFFFF; return (h ^ (h >> 16)) / 2 ** 32 < self.p["lidar"]["patch_share"]
 
     def _finish_scan(self):
         l, rng, n = self.p["lidar"], self.rng, self.sN; r, c = self.sR.copy(), np.clip(self.sC, .02, 1)
         nx = np.r_[r[1:], r[0]]; jump = np.isfinite(r) & np.isfinite(nx); jump[jump] = np.abs(nx[jump] - r[jump]) > .04
+        near = jump | np.roll(jump, 1) | np.roll(jump, 2) | np.roll(jump, -1) | np.roll(jump, -2)
         mix = jump & (rng.random(n) < l["mixed_px"]); r[mix] += rng.random(mix.sum()) * (nx[mix] - r[mix])
         fin = np.isfinite(r); x = np.where(fin, r, 0)
-        r = x + np.hypot(l["noise0"], l["noise2"] * x * x) * np.minimum(c ** -l["incidence_pow"], l["incidence_cap"]) * rng.standard_normal(n)
+        r = x * l["scale"] + np.hypot(l["noise0"], l["noise2"] * x * x) * np.minimum(c ** -l["incidence_pow"], l["incidence_cap"]) * rng.standard_normal(n)
         out = rng.random(n) < l["outlier"]; r[out] += rng.normal(0, .08, out.sum())
         q = np.select([r < s for s, _ in l["quantum"]], [np.round(r / v) * v for _, v in l["quantum"]], r)
-        lost = ~fin | (x < l["blind"]) | (x > l["range_max"]) | (rng.random(n) < l["drop0"] + l["drop_grazing"] * (1 - c) ** 2)
+        lost = ~fin | (x < l["blind"]) | (x > l["range_max"]) | (rng.random(n) < np.where(self.sB, l["patch_drop"], l["drop0"] + l["drop_grazing"] * (1 - c) ** 2 + l["drop_edge"] * near))
         q[lost] = np.inf; N = l["n"]
         # ranges[N-1-k] is the k-th ray measured; the driver spreads the samples over N fixed bearings
         bins = q[np.minimum(((N - 1 - np.arange(N)) * n) // N, n - 1)].astype(np.float32)

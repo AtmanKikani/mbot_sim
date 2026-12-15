@@ -58,13 +58,18 @@ lidar:
   n: 1080
   sample_hz: 8000                 # [I] RPLidar A1; gives the repeated neighbours seen in the bags
   delivery: 1.02                  # [F] message arrives stamp + delivery * period
-  noise0: 0.0004                  # [F] m
-  noise2: 0.0009                  # [F] m per m^2
+  scale: 1.008                    # [F] reads 0.8 % long: 22 straight legs of the CP2 live run against taped wheel distance (tools/fit_lidar_scale.py)
+  noise0: 0.0002                  # [F] m
+  noise2: 0.0007                  # [F] m per m^2
   incidence_pow: 2.5              # [F] noise x cos(incidence)^-pow, capped
   incidence_cap: 10.0
-  drop0: 0.018                    # [F] dropout, square on
-  drop_grazing: 0.22              # [F] extra dropout at 90 deg incidence
-  outlier: 0.001                  # [F] >3 cm errors
+  drop0: 0.002                    # [F] dropout of an ordinary ray (the median ray in the bags never drops)
+  patch: 0.035                    # [F] m, size of the wall spots that stay dark: missing rays come in runs of about 4
+  patch_share: 0.065              # [F] share of the wall that is such a spot
+  patch_drop: 0.7                 # [F] dropout there
+  drop_edge: 0.08                 # [F] extra dropout within 2 rays of a range jump
+  drop_grazing: 0.03              # [F] extra dropout at 90 deg incidence
+  outlier: 0.00015                # [F] >3 cm errors away from edges; nearly all real ones are on edges (mixed_px)
   mixed_px: 0.5                   # [I] chance that a ray straddling an edge returns an in-between range
   quantum: [[0.512, 0.001], [2.048, 0.002], [99.0, 0.004]]   # [F] 1 mm below 0.512 m, 2 mm above; the last step is the encoding's next one [I]
   range_min: 0.05                 # [C] as published
@@ -100,11 +105,12 @@ crate:
   tag_size: 0.054                 # [C] mbot_vision config: width of the black square; printed width is 10/6 of it
   tag_z: 0.075                    # [A] tag centre height
 arena:
-  cell: 0.6096                    # [M] 2 ft
+  cell: 0.6096                    # [M] 2 ft, Event 1 (path announced in feet). Event 3: [A]
+  maze_cell: 0.626                # [F] Event 2 mazes: the CP1 maze, as mapped by the robot and corrected for lidar scale, is 2.7 % larger than 2 ft
   post: 0.10                      # [F] from the saved maps
   wall: 0.02                      # [F]
   height: 0.30                    # [A] must be above the lidar plane
-  post_jitter: 0.015              # [F] walls in the saved maps are visibly skewed
+  post_jitter: 0.020              # [F] walls in the saved maps are visibly skewed
   cone_radius: 0.035              # [M]
   cone_height: 0.12               # [A] below the lidar plane, so the lidar does not see cones. Measure this.
   tag_height: 0.10                # [A] Event 2 tags on walls

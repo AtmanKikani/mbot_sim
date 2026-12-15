@@ -12,9 +12,11 @@ battery.sag: {abs: 0.03, min: 0.0}
 imu.scale_ccw: {abs: 0.0005}               # what is left after the calibration
 imu.scale_cw: {abs: 0.0005}
 imu.bias: {abs: 0.0003}
+lidar.scale: {abs: 0.003}
+arena.maze_cell: {rel: 0.01}            # the other two practice mazes fit 1 % either side
 lidar.noise0: {rel: 0.25}
 lidar.noise2: {rel: 0.3}
-lidar.drop0: {rel: 0.5, min: 0.0}
+lidar.patch_share: {rel: 0.5, min: 0.0}     # the three bags gave 4 to 7 % dropout
 lidar.yaw_error_deg: {abs: 0.3}
 lidar.height: {abs: 0.003}
 camera.pos: {abs: 0.002}                   # mounting

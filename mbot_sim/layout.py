@@ -69,7 +69,7 @@ def load_spec(name):
 
 def build(spec, arena, rng=None, level=0.0, start=None):
     """Turn a layout into a world in metres. level > 0: crooked walls, misplaced cones, tags, crates and robot."""
-    spec = load_spec(spec); rng = rng or np.random.default_rng(0); c = arena["cell"]
+    spec = load_spec(spec); rng = rng or np.random.default_rng(0); c = arena["maze_cell" if spec.get("event") == 2 else "cell"]
     s0 = np.array(spec["start"], float); R = rot(-s0[2])
     tf = lambda xy: (R @ ((np.asarray(xy, float).reshape(-1, 2) - s0[:2]) * c).T).T
     n = lambda sd, size=None: level * sd * np.clip(rng.standard_normal(size), -2.5, 2.5)

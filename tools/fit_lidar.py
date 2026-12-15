@@ -23,6 +23,26 @@ def stationary_groups(b, min_n=12):
     return groups
 
 
+def stats(X):
+    """Statistics of N scans [N x rays] taken standing still. Returns {name: value}, the same code for robot and simulator."""
+    n = np.isfinite(X).sum(0); med = np.nanmedian(X, 0); sd = np.nanstd(X, 0); drop = 1 - n / len(X); a = np.linspace(-np.pi, np.pi, X.shape[1]); P = np.c_[med * np.cos(a), med * np.sin(a)]
+    d = np.roll(P, -4, 0) - np.roll(P, 4, 0); u = P / np.linalg.norm(P, axis=1)[:, None]; c = np.abs(d[:, 0] * u[:, 1] - d[:, 1] * u[:, 0]) / np.linalg.norm(d, axis=1); inc = np.degrees(np.arccos(np.clip(c, 0, 1))); out = {}
+    for lo, hi in [(.15, .3), (.3, .5), (.5, .75), (.75, 1), (1, 1.5), (1.5, 2)]:
+        k = (med >= lo) & (med < hi) & (inc < 75) & (drop < .5)
+        if k.sum() > 20: out[f"std {lo}-{hi} m [mm]"] = 1e3 * np.nanmedian(sd[k])
+    for lo, hi in [(0, 40), (40, 70), (70, 90)]:
+        k = (inc >= lo) & (inc < hi) & np.isfinite(med)
+        if k.sum() > 20: out[f"std incidence {lo}-{hi} [mm]"] = 1e3 * np.nanmedian(sd[k]); out[f"dropout incidence {lo}-{hi}"] = drop[k].mean()
+    e = X - med; e[np.abs(e) > .03] = np.nan; same = np.where(np.isfinite(X[:, 1:]) & np.isfinite(X[:, :-1]), X[:, 1:] == X[:, :-1], np.nan)
+    edge = np.zeros(X.shape[1], bool)
+    for k in range(1, 5): j = np.abs(med - np.roll(med, k)) > .03; edge |= j | np.roll(j, -k)
+    O = np.nanmean(np.abs(X - med) > .03, 0); miss = np.isnan(X); out.update({"rays dropping > 30 %": np.mean(drop > .3), "median ray dropout": np.median(drop), "P(missing | neighbour missing)": (miss[:, 1:] & miss[:, :-1]).sum() / max(miss[:, :-1].sum(), 1),
+                "dropout on edges": drop[edge].mean(), "outliers on edges": O[edge].mean(), "outliers elsewhere": O[~edge].mean()})
+    out.update({"dropout overall": drop.mean(), "rays always missing": np.mean(drop == 1), "neighbour exactly equal": np.nanmean(same), "noise autocorr lag 1": np.nanmean(e[:, 1:] * e[:, :-1]) / np.nanmean(e * e),
+                "noise autocorr lag 3": np.nanmean(e[:, 3:] * e[:, :-3]) / np.nanmean(e * e), "shared offset per scan [mm]": 1e3 * np.nanstd(np.nanmean(e, 1)), "outliers > 3 cm": np.nanmean(np.abs(X - med) > .03)})
+    return out
+
+
 def main(paths):
     for p in paths:
         b = read_bag(p, ["/scan", "/odom"]); S = [m for _, m in b["/scan"]]
