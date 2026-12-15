@@ -1,0 +1,30 @@
+# 1-sigma spreads at level 1 (clipped at 2.5 sigma). rel = fraction, abs = same unit. Sources as in robot.yaml.
+drive.wheel_radius_true: {rel: 0.0015}     # per wheel: distance scale and left/right mismatch
+drive.track_half: {rel: 0.005}
+drive.motor_tau: {rel: 0.15}
+drive.cmd_delay: {abs: 0.008, min: 0.005}
+drive.mass: {rel: 0.10}
+drive.com: {abs: 0.006}
+drive.friction: {rel: 0.15, min: 0.4}
+drive.v_curve: {rel: 0.015}                # top speed 1.5 %
+battery.idle: {abs: 0.45, min: 9.6, max: 11.2}
+battery.sag: {abs: 0.03, min: 0.0}
+imu.scale_ccw: {abs: 0.0005}               # what is left after the calibration
+imu.scale_cw: {abs: 0.0005}
+imu.bias: {abs: 0.0003}
+lidar.noise0: {rel: 0.25}
+lidar.noise2: {rel: 0.3}
+lidar.drop0: {rel: 0.5, min: 0.0}
+lidar.yaw_error_deg: {abs: 0.3}
+lidar.height: {abs: 0.003}
+camera.pos: {abs: 0.002}                   # mounting
+camera.hfov_deg: {abs: 1.0}                # the published calibration stays nominal: this is calibration error
+camera.k: {rel: 0.3}
+camera.latency: {abs: 0.02, min: 0.02}
+camera.exposure: {rel: 0.4, min: 0.002}
+camera.noise: {rel: 0.5, min: 0.5}
+forklift.speed: {rel: 0.2}
+forklift.pos_error: {rel: 0.5}
+crate.mass: {rel: 0.3, min: 0.04}
+crate.friction: {rel: 0.25}
+crate.slot_h: {abs: 0.0007}

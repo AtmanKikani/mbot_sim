@@ -1,0 +1,110 @@
+# Every number the robot model uses. Tags: [M] measured on the robot, [F] fitted to robot logs by a tool in tools/,
+# [C] read from the code or CAD, [P] MBot_Forklift_Dimensions.pdf, [I] inferred, [A] assumed (no data: replace when measured).
+firmware:                         # runs the real C code, see csrc/fw_loop.c
+  profile: mbot-AM-team5-aukikani.h
+  wheel_radius: 0.04172           # [M] what the firmware believes
+  base_radius: 0.08695            # [M]
+  kp: 0.6                         # [M] live gains 2026-12-12
+  ki: 0.0
+  kd: 0.01
+  tf: 0.1
+  pwm_lpf_tau: 0.20               # [C]
+  control_mode: 2
+  fused_heading: 1
+  desat: 1
+  polarity: [-1, -1]
+  # feedforward: filled from mbot_wheel_model/plant_params.json (November FRAM values) [M, may have been replaced since]
+drive:
+  v_curve: 10.1                   # [F] battery voltage the November duty sweeps correspond to (fit 9.8-10.3; top speed at 9.45 V gives 10.05)
+  motor_tau: [0.0455, 0.0287]     # [M] November steps; tools/fit_drive.py independently picks 0.046 / 0.030
+  cmd_delay: 0.03                 # [F] /cmd_vel publish -> firmware acts
+  wheel_radius_true: [0.042000, 0.042000]  # [M] taped straights: real distance = 1.0066 x odometry. No left/right mismatch: wheel
+                                  #     odometry sees the right-hand pull (two taped 2 m runs), so the pull is speed control, and
+                                  #     comes out of the firmware + motor model by itself
+  track_half: 0.08695             # [M] poster spins. In race curves the robot turned 0.9 % more than the wheels say (2 runs): see the spread
+  mass: 1.60                      # [A] not weighed
+  com: [-0.018, 0.0, 0.062]       # [A] axle frame, height above floor
+  inertia_scale: 1.0              # [A]
+  rotor_inertia: 4.0e-4           # [A] gearbox and motor, seen at the wheel
+  friction: 0.9                   # [A] tyre on terrazzo; no slip seen up to 3 m/s^2 braking, 1.4 m/s^2 cornering
+  caster_friction: 0.05           # [A]
+  nub_gap: 0.0015                 # [P] support block to floor
+battery:
+  idle: 10.75                     # [M] typical race start
+  sag: 0.25                       # [M] 0.22-0.27 V, idle to driving at speed
+  noise: 0.02                     # [A]
+  discharge_per_min: 0.02         # [A]
+imu:
+  scale_ccw: 1.00409              # [M] gyro reads low by this factor
+  scale_cw: 1.00259               # [M]
+  bias: -0.0003                   # [M] rad/s, wanders -0.1 to -0.6 mrad/s
+  bias_walk: 3.9e-5               # [M] rad/s/sqrt(s)
+  arw: 2.59e-4                    # [M] rad/sqrt(s)
+  clip: 4.363                     # [M] 250 deg/s
+  accel_noise: 0.03               # [A] m/s^2
+  tilt_deg: 3.5                   # [M]
+  pos: [0.0, 0.02, 0.06]          # [A] the board is ~9 cm / 2 cm off axle; direction not verified
+comms:                            # micro-ROS link
+  publish_hz: 72.0                # [M] publish tick; /motor_vel, /imu every tick
+  odom_div: 4                     # [C] -> 18 Hz
+  tf_div: 2
+  battery_div: 25
+  latency: 0.012                  # [A] firmware -> Pi
+  jitter: 0.004                   # [A]
+lidar:
+  height: 0.18379                 # [C] URDF; scan plane NOT measured [P note 6]
+  period: 0.1312                  # [F] your robot, live CP2 run (the course bags: 0.0953 and 0.0971)
+  period_jitter: 0.002            # [F]
+  n: 1080
+  sample_hz: 8000                 # [I] RPLidar A1; gives the repeated neighbours seen in the bags
+  delivery: 1.02                  # [F] message arrives stamp + delivery * period
+  noise0: 0.0004                  # [F] m
+  noise2: 0.0009                  # [F] m per m^2
+  incidence_pow: 2.5              # [F] noise x cos(incidence)^-pow, capped
+  incidence_cap: 10.0
+  drop0: 0.018                    # [F] dropout, square on
+  drop_grazing: 0.22              # [F] extra dropout at 90 deg incidence
+  outlier: 0.001                  # [F] >3 cm errors
+  mixed_px: 0.5                   # [I] chance that a ray straddling an edge returns an in-between range
+  quantum: [[0.512, 0.001], [2.048, 0.002], [99.0, 0.004]]   # [F] 1 mm below 0.512 m, 2 mm above; the last step is the encoding's next one [I]
+  range_min: 0.05                 # [C] as published
+  range_max: 12.0
+  blind: 0.10                     # [I] nothing closer than 0.102 m in 4081 real scans: nearer hits give no return
+  yaw_error_deg: 0.0              # [A] mounting error, randomised
+camera:                           # IMX219, NOT calibrated yet
+  pos: [0.05751, 0.0, 0.07136]    # [C] URDF
+  width: 640
+  height: 480
+  hfov_deg: 62.2                  # [A] IMX219 datasheet, full sensor width
+  fps: 10                         # [C]
+  latency: 0.08                   # [A]
+  k: [0.04, -0.06, 0.0, 0.0, 0.0] # [A] distortion until calibration/ost.yaml exists
+  exposure: 0.012                 # [A] s, motion blur
+  blur_samples: 4
+  noise: 3.0                      # [A] grey levels
+forklift:
+  present: false                  # --forklift turns it on
+  mass_static: 0.16               # [A] rails, frame, servo
+  mass_moving: 0.09               # [A] carriage and forks
+  stroke: 0.147                   # [P]
+  speed: 0.05                     # [A] m/s; needs the servo and pinion
+  force: 30.0                     # [A] N
+  pos_error: 0.0005               # [A]
+crate:
+  size: [0.100, 0.100, 0.120]     # [P]
+  mass: 0.15                      # [A]
+  slot_w: 0.035                   # [P]
+  slot_y: 0.0225                  # [P]
+  slot_h: [0.025, 0.035]          # [I] 10 mm slot and "insert with fork bottom 5 to 10 mm" put it here. Real crate not measured
+  friction: 0.5                   # [A]
+  tag_size: 0.054                 # [C] mbot_vision config: width of the black square; printed width is 10/6 of it
+  tag_z: 0.075                    # [A] tag centre height
+arena:
+  cell: 0.6096                    # [M] 2 ft
+  post: 0.10                      # [F] from the saved maps
+  wall: 0.02                      # [F]
+  height: 0.30                    # [A] must be above the lidar plane
+  post_jitter: 0.015              # [F] walls in the saved maps are visibly skewed
+  cone_radius: 0.035              # [M]
+  cone_height: 0.12               # [A] below the lidar plane, so the lidar does not see cones. Measure this.
+  tag_height: 0.10                # [A] Event 2 tags on walls

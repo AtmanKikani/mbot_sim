@@ -1,0 +1,5 @@
+name: maze1
+event: 2
+notes: Course practice maze, digitised from mbot_nav/maps/maze1.pgm.
+start: [0.63, 2.4, 0.0]
+walls: [[0,0,3,0],[3,0,3,2],[3,2,2,2],[2,2,2,3],[2,3,0,3],[0,3,0,0],[0,2,1,2],[1,1,2,1]]

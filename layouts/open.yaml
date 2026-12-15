@@ -1,0 +1,5 @@
+name: open
+event: 0
+notes: 6 x 6 m empty room for drive tests.
+start: [5, 5, 0.0]
+walls: [[0,0,10,0],[10,0,10,10],[10,10,0,10],[0,10,0,0]]

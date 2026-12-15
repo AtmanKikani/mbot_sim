@@ -1,0 +1,37 @@
+# ROS 2 Jazzy (same distro as the robot) + MuJoCo, fully self-contained. Built by scripts/setup_env.sh.
+channels:
+  - robostack-jazzy
+  - conda-forge
+dependencies:
+  - python=3.12
+  - ros-jazzy-ros-base
+  - ros-jazzy-tf2-ros
+  - ros-jazzy-tf2-geometry-msgs
+  - ros-jazzy-nav2-msgs
+  - ros-jazzy-nav2-map-server
+  - ros-jazzy-nav2-lifecycle-manager
+  - ros-jazzy-robot-state-publisher
+  - ros-jazzy-joint-state-publisher
+  - ros-jazzy-xacro
+  - ros-jazzy-rosbag2-storage-mcap
+  - ros-jazzy-slam-toolbox
+  - ros-jazzy-apriltag-ros
+  - ros-jazzy-image-proc
+  - ros-jazzy-cv-bridge
+  - ros-jazzy-foxglove-bridge
+  - ros-jazzy-teleop-twist-keyboard
+  - ros-jazzy-rviz2
+  - compilers
+  - cmake
+  - ninja
+  - pkg-config
+  - make
+  - colcon-common-extensions
+  - numpy
+  - scipy
+  - matplotlib
+  - pyyaml
+  - pillow
+  - opencv
+  - pytest
+  - pip
