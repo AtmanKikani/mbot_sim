@@ -94,3 +94,33 @@ def event3(s, on_step=None, log=print):
         if ry < 3: d.along(np.array([r["x"], r["y"]]) - 1.1 * np.array([math.cos(up), math.sin(up)]), up, v=.2, back=True)
         else: d.along(at(rx, 2.82), up, v=.15, back=True); d.go(at(3, 2.82))
     d.wait(.5); return R
+
+
+def event2(s, on_step=None, v=.35):
+    """Patrol the tags in ascending order with a 360 at each, then return to the start pose. Perfect knowledge; needs no exploration."""
+    from .mazes import N4, cells_of, edge
+    from .layout import unit_segments
+    from .score import Referee
+    R = Referee(s); n = [0]
+    def cb(sim, ms):
+        n[0] += 1
+        if n[0] % 5 == 0: R.update()
+        if on_step: on_step(sim, ms)
+    d = Driver(s, cb); sp = s.spec; s0 = np.array(sp["start"], float); C = s.p["arena"]["maze_cell"]; c, k = math.cos(-s0[2]), math.sin(-s0[2]); Rm = np.array([[c, -k], [k, c]]); P = lambda q: Rm @ ((np.array(q, float) - s0[:2]) * C)
+    cells = set(cells_of(sp)); W = {tuple(int(round(v)) for v in (*a, *b)) for a, b in unit_segments(sp["walls"])}; here = tuple(int(v) for v in np.floor(s0[:2]))
+    def path(a, b):
+        prev, todo = {a: None}, [a]
+        for q in todo:
+            for e in N4:
+                m = (q[0] + e[0], q[1] + e[1])
+                if m in cells and m not in prev and edge(q, e) not in W: prev[m] = q; todo.append(m)
+        out = [b]
+        while prev[out[-1]] is not None: out.append(prev[out[-1]])
+        return out[::-1][1:]
+    for t in sorted(sp.get("tags", []), key=lambda t: t["id"]):
+        x, y, a = t["pose"]; goal = (int(math.floor(x + .1 * math.cos(math.radians(a)))), int(math.floor(y + .1 * math.sin(math.radians(a)))))
+        d.route([P((q[0] + .5, q[1] + .5)) for q in path(here, goal)], v); here = goal; d.turn(wrap(math.radians(a) + math.pi - s0[2])); d.wait(.5)
+        g, last = 0.0, s.pose()[2]
+        while g < 2 * math.pi + .05: d.step(0, 2.0); z = s.pose()[2]; g += wrap(z - last); last = z
+        d.wait(.3)
+    d.route([P((q[0] + .5, q[1] + .5)) for q in path(here, tuple(int(v) for v in np.floor(s0[:2])))], v); d.go(np.zeros(2), .15) if np.hypot(*s.pose()[:2]) > .01 else None; d.turn(0.0); d.wait(.5); return R

@@ -69,14 +69,14 @@ class Referee:
         dy = wrap(p[2] - self.yaw); self.yaw = p[2]
         if self.at is None:
             for t in s.world.tags:
-                if t["id"] not in self.visits and self.tag_in_view(t): self.at, self.turned, self.where = t["id"], 0.0, p[:2].copy()
+                if t["id"] not in self.visits and self.tag_in_view(t): self.at, self.turned, self.sweep, self.where = t["id"], 0.0, [0.0, 0.0], p[:2].copy()
         else:
-            self.turned += dy
+            self.turned += dy; self.sweep = [min(self.sweep[0], self.turned), max(self.sweep[1], self.turned)]      # range of headings swept, whichever way
             if np.hypot(*(p[:2] - self.where)) > .15:
                 here = next(t for t in s.world.tags if t["id"] == self.at)
-                if self.tag_in_view(here): self.where, self.turned = p[:2].copy(), 0.0         # still driving up to it
+                if self.tag_in_view(here): self.where, self.turned, self.sweep = p[:2].copy(), 0.0, [0.0, 0.0]         # still driving up to it
                 else: self.at = None                                                            # drove on without the 360
-            elif abs(self.turned) > math.radians(350): self.visits.append(self.at); self.at = None
+            elif self.sweep[1] - self.sweep[0] > math.radians(350): self.visits.append(self.at); self.at = None
 
     def _path_error(self, p):
         a, b = self.s.world.path[:-1], self.s.world.path[1:]; d = b - a; t = np.clip(((p - a) * d).sum(1) / (d * d).sum(1), 0, 1)
@@ -108,7 +108,7 @@ class Referee:
         s = self.s; p = s.pose(); e = p; deg = math.degrees(wrap(e[2])); ev = s.world.meta.get("event", 0)
         T = None if self.t_go is None else (self.t_end or s.t) - self.t_go
         r = dict(world=s.world.name, seed=s.seed, level=s.level, event=ev, sim_time=round(s.t, 2), drive_time=None if T is None else round(T, 2), stopped=self.t_end is not None,
-                 end_error=dict(x_cm=round(100 * e[0], 2), y_cm=round(100 * e[1], 2), deg=round(deg, 2)), distance_m=round(s.path_len, 2),
+                 end_error=dict(x_cm=round(100 * float(e[0]), 2), y_cm=round(100 * float(e[1]), 2), deg=round(deg, 2)), distance_m=round(s.path_len, 2),
                  end_odom=[round(100 * float(s.latest[1]["x"]), 2), round(100 * float(s.latest[1]["y"]), 2), round(math.degrees(wrap(float(s.latest[1]["th"]))), 2)],
                  odom_error_cm=round(100 * float(self._odom_err()), 2), hits={k: dict(first_s=round(v[0], 2), seconds=round(v[1], 2)) for k, v in s.hits.items()},
                  cones_moved=s.cones_moved(), max_tilt_deg=round(math.degrees(s.max_tilt), 1), battery_v=round(s.v_load, 2))
