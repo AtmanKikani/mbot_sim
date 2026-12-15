@@ -32,7 +32,7 @@ def command(c):
 
 
 def run_one(stack, world, seed, a, out, dom):
-    out.mkdir(parents=True, exist_ok=True); env = {**os.environ, "ROS_DOMAIN_ID": str(dom), "OMP_NUM_THREADS": "1"}; procs = []
+    out.mkdir(parents=True, exist_ok=True); env = {**os.environ, "ROS_DOMAIN_ID": str(dom), "OMP_NUM_THREADS": "1", "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp" if stack.get("camera") else "rmw_cyclonedds_cpp"}; procs = []       # why: see env.sh
     sim = [sys.executable, "-m", "mbot_sim.ros_node", "--world", world, "--seed", str(seed), "--level", str(a.level), "--duration", str(a.duration or stack.get("duration", 120)),
            "--until-rest", str(stack.get("until_rest", 0)), "--out", str(out / "score.json"), "--save-map", str(out / "map.npz")]
     sim += (["--forklift"] if stack.get("forklift") or a.forklift else []) + (["--camera"] if stack.get("camera") else []) + (["--set", *a.set] if a.set else [])
@@ -76,7 +76,7 @@ def main():
         try: r = run_one(st, w, s, a, root / f"{w.replace(':', '')}_s{s}", d)
         finally: doms.put(d)
         e = r.get("end_error", {}); print(r.get("error") or f"{w} s{s}: {r['drive_time']} s, end ({e['x_cm']:+.1f}, {e['y_cm']:+.1f}) cm {e['deg']:+.1f} deg, points {r.get('points')}, map {r['map'] and (r['map']['verdict'], r['map']['precision'], r['map']['recall'])}, hits {list(r['hits'])}"
-              + (f" CRASHED {r['crashed']}" if r["crashed"] else "") + (f" BEHIND {r['behind_real_time_s']} s" if r["behind_real_time_s"] else ""), flush=True); return r
+              + (f" CRASHED {r['crashed']}" if r["crashed"] else "") + (f" BEHIND {r['behind_real_time_s']} s" if r["behind_real_time_s"] else "") + (f" STALLED {r['worst_stall_ms']} ms: do not trust this run's timing" if r.get("worst_stall_ms", 0) > 100 else ""), flush=True); return r
     with ThreadPoolExecutor(a.j) as ex: rows = list(ex.map(lambda j: job(*j), jobs))
     F = [flat(r) for r in rows]; keys = list(dict.fromkeys(k for f in F for k in f))
     with open(root / "summary.csv", "w", newline="") as f: w = csv.DictWriter(f, keys); w.writeheader(); w.writerows(F)

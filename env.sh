@@ -15,4 +15,6 @@ export MBOT_HOME="$(dirname "$_SIM")" MBOT_SIM="$_SIM"
 export PYTHONPATH="$_SIM${PYTHONPATH:+:$PYTHONPATH}"
 # CycloneDDS, not the default Fast DDS. 30 races each on 2026-12-16: on Fast DDS publish(/odom) froze for ~0.3 s in 18 and the
 # controller got no data in 4; on Cyclone 0 and 0. Cause inside Fast DDS not identified (not the queue length, not shared memory).
-export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+# With the camera it is the other way round: Cyclone lost nearly all 0.9 MB images to best-effort subscribers such as apriltag_ros,
+# Fast DDS none. run_scenarios.py chooses by itself; by hand: RMW_IMPLEMENTATION=rmw_fastrtps_cpp for every node of a camera run.
+export RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_cyclonedds_cpp}

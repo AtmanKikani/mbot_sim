@@ -39,3 +39,11 @@ event2_explore:             # your exploration.launch.py nodes (planners and exp
     - {cmd: "mbot_nav/navigation_node --ros-args -p pose_source:=tf"}
     - {cmd: "mbot_nav/controller_node --ros-args -p use_localization:=true -p controller:=pure_pursuit"}
     - {cmd: "mbot_nav/exploration_node", delay: 3}
+event3_vision:              # what apriltag.launch.py starts after the camera (the simulator is the camera), standing at the start. Add your Event 3 node here
+  world: event3
+  forklift: true
+  camera: true
+  duration: 30
+  run:
+    - {cmd: "image_proc/rectify_node --ros-args -r image:=/camera/image_raw -r camera_info:=/camera/camera_info"}
+    - {cmd: "apriltag_ros/apriltag_node --ros-args -r image_rect:=/image_rect -r camera_info:=/camera/camera_info --params-file {home}/mbot_ws/src/mbot_vision/config/tags_custom48h12.yaml"}

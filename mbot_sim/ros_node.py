@@ -164,6 +164,7 @@ def main(argv=None):
     a, rest = p.parse_known_args(argv); import yaml; ov = {k: yaml.safe_load(v) for k, v in (x.split("=", 1) for x in a.set)}
     world = mazes.generate(int(a.world[5:])) if a.world.startswith("maze:") else a.world
     start = (a.start[0], a.start[1], math.radians(a.start[2])) if a.start else None
+    if a.camera and "cyclone" in rclpy.utilities.get_rmw_implementation_identifier(): print("WARNING: images get lost on CycloneDDS, use RMW_IMPLEMENTATION=rmw_fastrtps_cpp for all nodes", flush=True)
     rclpy.init(args=rest); n = SimNode(a, lambda: Sim(world, a.seed, a.level, a.forklift, a.camera, overrides=ov, start=start))
     try: n.run()
     except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException): pass
@@ -172,6 +173,8 @@ def main(argv=None):
     if a.save_map:
         m = n.map; g = np.zeros((0, 0), np.int8) if m is None else np.array(m.data, np.int8).reshape(m.info.height, m.info.width)
         np.savez_compressed(a.save_map, grid=g, res=0 if m is None else m.info.resolution, origin=[0, 0] if m is None else [m.info.origin.position.x, m.info.origin.position.y], segments=n.s.world.segments(), path=[[q.pose.position.x, q.pose.position.y] for q in n.path.poses])
+    if a.viewer:                       # MuJoCo's window thread crashes the interpreter's normal shutdown; everything is written by now
+        import os, sys; sys.stdout.flush(); os._exit(0)
     n.s.close()
     if rclpy.ok(): rclpy.shutdown()
 
