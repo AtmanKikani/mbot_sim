@@ -118,7 +118,7 @@ def build(world, p, forklift=False, rng=None, look=0.0, dt=0.0025):
         A.append(f'<mesh name="tip" vertex="{F([[.178, s*.0135, z] for s in (1,-1) for z in (.023, .028)] + [[.198, s*.006, z] for s in (1,-1) for z in (.025, .028)])}"/>')
     for i in sorted(tag_ids):                     # paper is not perfectly black and white, and has a white margin of its own
         im = np.where(apriltags.image(i) > 0, u(225, 255), u(5, 35)).astype(np.uint8)
-        im = np.kron(im, np.ones((24, 24), np.uint8)); files[f"tag{i}.png"] = _png(np.repeat(im[:, :, None], 3, 2))
+        im = np.kron(im[::-1], np.ones((24, 24), np.uint8)); files[f"tag{i}.png"] = _png(np.repeat(im[:, :, None], 3, 2))    # MuJoCo reads textures bottom row first
         A.append(f'<texture name="tag{i}" type="2d" file="tag{i}.png"/><material name="tag{i}" texture="tag{i}" specular="{u(0, .3):.3f}" shininess=".3"/>')
     files["floor.png"] = _png(terrazzo(rng, u(90, 190)))
     A.append(f'<texture name="floor" type="2d" file="floor.png"/><material name="floor" texture="floor" texrepeat="2.5 2.5" texuniform="true" reflectance="{u(.0, .2):.3f}" specular=".3"/>')
