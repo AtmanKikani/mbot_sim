@@ -1,0 +1,41 @@
+# What to run against the simulator. Each command is "<package>/<executable> args" (from ws/install or the env) or any shell
+# command after "sh:". {home} = mbot_home, {sim} = mbot_sim. delay = seconds after the sim is up.
+event1_raceline:            # the 9.99 s setup of 2026-12-15
+  world: event1
+  until_rest: 1.5
+  duration: 40
+  run:
+    - {cmd: "mbot_nav/controller_node --ros-args -p controller:=raceline -p race_margin:=0.95 -p race_accel:=2.5 -p race_decel:=2.0 -p race_end_heading_tolerance:=0.17"}
+    - {cmd: "mbot_nav/raceline_publisher --ros-args -p file:={home}/mbot_ros_labs/Competition/racelines/event1_cone7_gap5.csv", delay: 3}
+event1_race:                # regulated pure pursuit, race mode (15.4 s on the robot)
+  world: event1
+  until_rest: 1.5
+  duration: 60
+  run:
+    - {cmd: "mbot_nav/controller_node --ros-args -p controller:=pure_pursuit -p mode:=race"}
+    - {cmd: "mbot_nav/event1_publisher", delay: 3}
+event1_accuracy:            # precise mode with SLAM building the map (44.5 s on the robot, without SLAM)
+  world: event1
+  until_rest: 4
+  duration: 90
+  run:
+    - {cmd: "mbot_slam/slam_node"}
+    - {cmd: "mbot_nav/controller_node --ros-args -p controller:=pure_pursuit -p mode:=precise"}
+    - {cmd: "mbot_nav/event1_publisher", delay: 4}
+cp1_maze_slam:              # the CP2 live run: both legs of the CP1 maze with SLAM
+  world: cp1_maze
+  until_rest: 6
+  duration: 300
+  run:
+    - {cmd: "mbot_slam/slam_node"}
+    - {cmd: "mbot_nav/controller_node --ros-args -p controller:=pure_pursuit -p mode:=precise"}
+    - {cmd: "mbot_nav/maze_publisher --ros-args -p leg:=both", delay: 4}
+event2_explore:             # your exploration.launch.py nodes (planners and explorer are still TODO stubs on 2026-12-16)
+  world: "maze:0"
+  until_rest: 30
+  duration: 630
+  run:
+    - {cmd: "mbot_slam/slam_node"}
+    - {cmd: "mbot_nav/navigation_node --ros-args -p pose_source:=tf"}
+    - {cmd: "mbot_nav/controller_node --ros-args -p use_localization:=true -p controller:=pure_pursuit"}
+    - {cmd: "mbot_nav/exploration_node", delay: 3}
