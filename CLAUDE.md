@@ -19,12 +19,17 @@ Simulator of the team 5 AM MBot for the three botlab events. Read `README.md` fo
 
 **Reading results:** the last line printed is the results folder: `summary.csv`, then per run `score.json` and `*.log`.
 - ROS runs are real time: 10 minutes of exploring takes 10 minutes. Run long ones in the background. Keep `-j` at 5 or less, one batch at a time (`flock`).
+- That holds across copies of this folder too: every `run_scenarios.py` uses ROS domains 80 and up, so two at once corrupt each other.
 - Do not trust the timing of runs marked `STALLED` or `BEHIND`. `CRASHED` names the node that died.
 - Vary `--seeds` at `--level 1` before calling something better. One run proves little.
+
+**Working on the simulator itself**
+- Before new work, read `~/mbot_home/SIM_REQUESTS.md` if it exists, and mark what is done.
+- Finished and tests pass: add a `CHANGELOG.md` entry (what changed, how to use it, whether old results still compare), commit, tag `sim-v<n>`, push `main` and the tag. Never tag unfinished work.
 
 **Rules**
 - Do not edit `mbot_ros_labs`, `mbot_ws` or `mbot_firmware_ros` here: they are copies, the Pi has the originals.
 - `/ground_truth/*` and `mbot_sim/skills.py` are for scoring and reference. Robot code must never use them.
 - Standing tags are below the lidar by default: only the camera sees them (`stand_height=0.25` changes that).
 - Do not tune a parameter to make a result look good. Change it when there is a measurement, and write the source next to it.
-- Commit or push only when Atman asks.
+- Apart from such a release, commit or push only when Atman asks.
