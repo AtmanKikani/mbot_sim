@@ -30,8 +30,9 @@ class Sim:
         self.seed, self.level = seed, level
         ss = np.random.SeedSequence([int(seed), 2026]).spawn(5)       # independent streams: switching the camera on changes nothing else
         r_par, r_world, r_look, self.rng, r_cam = (np.random.default_rng(s) for s in ss)
-        self.nominal = params.load(overrides); p = self.p = params.randomize(self.nominal, r_par, level)
-        self.spec = L.load_spec(world); self.world = L.build(self.spec, p["arena"], r_world, level, start)
+        self.spec = L.load_spec(world)                               # a layout may bring its own arena values; --set beats both
+        self.nominal = params.load({**{f"arena.{k}": v for k, v in self.spec.get("arena", {}).items()}, **(overrides or {})}); p = self.p = params.randomize(self.nominal, r_par, level)
+        self.world = L.build(self.spec, {**p["arena"], "lidar_height": p["lidar"]["height"]}, r_world, level, start)
         self.m, self.xml = mjcf.build(self.world, p, forklift, r_look, level, DT); self.d = mujoco.MjData(self.m); m = self.m
         self.forklift = forklift
         self.qr = m.joint("root").qposadr[0]; self.vr = m.joint("root").dofadr[0]
@@ -147,12 +148,13 @@ class Sim:
     # ---------------------------------------------------------------- contacts and damage
     def _init_contacts(self):
         m = self.m; self.b_robot = m.body("robot").id; root = m.body_rootid[m.geom_bodyid]; names = [m.body(b).name for b in range(m.nbody)]
-        kind = np.zeros(m.ngeom, int)                                # 1 robot, 2 arena, 3 cone, 4 crate, 5 fork
+        kind = np.zeros(m.ngeom, int)                                # 1 robot, 2 arena, 3 cone, 4 crate, 5 fork, 6 standing tag
         for g in range(m.ngeom):
             nm = names[m.geom_bodyid[g]]
             if root[g] == self.b_robot: kind[g] = 5 if nm == "carriage" else 1
             elif nm.startswith("cone"): kind[g] = 3
             elif nm.startswith("crate"): kind[g] = 4
+            elif nm.startswith("tag_stand"): kind[g] = 6
             elif m.geom_type[g] != mujoco.mjtGeom.mjGEOM_PLANE and m.geom_contype[g]: kind[g] = 2
         self.kind = kind
 
@@ -160,7 +162,7 @@ class Sim:
         n = self.d.ncon
         if n:
             g = self.kind[self.d.contact.geom[:n]]; a, b = g.min(1), g.max(1); rob = (a == 1) | (b == 5)
-            for lab, hit in (("wall", (a == 1) & (b == 2) | (a == 2) & (b == 5)), ("cone", (a == 1) & (b == 3) | (a == 3) & (b == 5)), ("crate_body", (a == 1) & (b == 4)), ("crate_fork", (a == 4) & (b == 5))):
+            for lab, hit in (("wall", (a == 1) & (b == 2) | (a == 2) & (b == 5)), ("cone", (a == 1) & (b == 3) | (a == 3) & (b == 5)), ("crate_body", (a == 1) & (b == 4)), ("tag_stand", ((a == 1) | (a == 5)) & (b == 6)), ("crate_fork", (a == 4) & (b == 5))):
                 if hit.any(): h = self.hits.setdefault(lab, [self.t, 0.0]); h[1] += 0.01    # first time, total seconds
         xy = self.d.qpos[self.qr:self.qr + 2].copy(); self.path_len += float(np.hypot(*(xy - self.last_xy))); self.last_xy = xy; self.max_tilt = max(self.max_tilt, self.tilt())
 

@@ -1,0 +1,19 @@
+# 2026-12-16: tools/demo_event2.py --seeds 60 --level L --maze ...  A driver that knows the true map; shows the mazes are solvable, not that an explorer works.
+default, level 0.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+default, level 1.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+standing=1, level 0.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+standing=1, level 1.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+standing=0, level 0.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+standing=0, level 1.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+easy, level 0.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+easy, level 1.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+large, level 0.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+large, level 1.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+open, level 0.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+open, level 1.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+hard, level 0.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+maze:50 level 1.0: tag 1 cannot be seen from anywhere the robot fits
+hard, level 1.0: 59/60 mazes patrolled completely, no contact, back within 3 cm
+hard stand_height=0.25 tags=8, level 0.0: 60/60 mazes patrolled completely, no contact, back within 3 cm
+maze:16 level 1.0: tag 1 cannot be seen from anywhere the robot fits
+hard stand_height=0.25 tags=8, level 1.0: 59/60 mazes patrolled completely, no contact, back within 3 cm

@@ -111,6 +111,9 @@ def build(world, p, forklift=False, rng=None, look=0.0, dt=0.0025):
     for i, t in enumerate(world.tags):
         s, g = decal(f"wall_tag{i}", (t["x"] + np.cos(t["yaw"]) * .0006, t["y"] + np.sin(t["yaw"]) * .0006, t["z"]), t["yaw"], t["size"] * apriltags.TOTAL / apriltags.BORDER, f"tag{t['id']}")
         A.append(s); W.append(g); tag_ids.add(t["id"])
+        if t.get("stand"):                        # fixed to the floor: a bump shows up as a "tag_stand" hit, not as a moved tag
+            w, h, d = t["stand"]; x, y = world.board(t).mean(0)
+            W.append(f'<body name="tag_stand{i}" pos="{F(x, y, h/2)}" euler="0 0 {np.degrees(t["yaw"]):.4f}"><geom type="box" size="{F(d/2, w/2, h/2)}" class="arena" rgba="{F(wall_rgb, 1)}"/></body>')
     for i, k in enumerate(world.crates):
         s, b = crate_xml(i, k, p, rng); A.append(s); W.append(b); tag_ids |= {k["id"], k["id"] + 1}
     ro, act = robot_xml(p, forklift); files = {}

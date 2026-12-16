@@ -96,31 +96,65 @@ def event3(s, on_step=None, log=print):
     d.wait(.5); return R
 
 
+class Planner:
+    """Shortest comfortable way through the true world: Dijkstra on a 2 cm grid that prefers distance from obstacles."""
+
+    def __init__(self, world, res=.02, least=.115, comfy=.20):
+        from scipy.ndimage import distance_transform_edt
+        S = world.segments(all=True); self.S, self.res = S, res; self.lo = S.reshape(-1, 2).min(0) - .1; n = np.ceil((S.reshape(-1, 2).max(0) + .1 - self.lo) / res).astype(int); occ = np.zeros(n, bool)
+        for a, b in zip(S[:, :2], S[:, 2:]): k = int(np.hypot(*(b - a)) / res * 3) + 2; q = ((a + np.linspace(0, 1, k)[:, None] * (b - a) - self.lo) / res).astype(int); occ[q[:, 0], q[:, 1]] = True
+        self.room = distance_transform_edt(~occ) * res; self.least = least; self.cost = 1 + 8 * np.clip(comfy - self.room, 0, None) / comfy + 20 * (self.room < .145)
+
+    def ij(self, q): return tuple(int(v) for v in (np.asarray(q) - self.lo) / self.res)
+    def xy(self, c): return self.lo + (np.asarray(c, float) + .5) * self.res
+
+    def flood(self, a):
+        import heapq
+        a = self.ij(a); D = np.full(self.room.shape, np.inf); D[a] = 0; prev, H = {}, [(0.0, a)]
+        while H:
+            d, c = heapq.heappop(H)
+            if d > D[c]: continue
+            for i, j in ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                m = (c[0] + i, c[1] + j)
+                if self.room[m] >= self.least and (e := d + math.hypot(i, j) * self.cost[m]) < D[m] - 1e-9: D[m] = e; prev[m] = c; heapq.heappush(H, (e, m))
+        return D, prev
+
+    def way(self, a, b):
+        D, prev = self.flood(a); c = self.ij(b)
+        if not np.isfinite(D[c]): raise RuntimeError(f"no way from {np.round(a, 2)} to {np.round(b, 2)}")
+        P = [c]
+        while P[-1] in prev: P.append(prev[P[-1]])
+        P = P[::-1]; out, i = [], 0
+        while i < len(P) - 1:                       # straighten, without coming closer to anything than the path itself does
+            for j in range(len(P) - 1, i, -1):
+                k = np.linspace(0, 1, 2 * (j - i) + 2)[:, None]; L = np.round(np.array(P[i]) + k * (np.array(P[j]) - P[i])).astype(int)
+                if self.room[L[:, 0], L[:, 1]].min() >= min(.16, min(self.room[q] for q in P[i:j + 1])) - 1e-9 or j == i + 1: break
+            out.append(self.xy(P[j])); i = j
+        return out[:-1] + [np.asarray(b, float)]
+
+    def lookout(self, t, a, cam):
+        """Where to stand for tag t, coming from a: tag well in view of the camera, and room to turn around."""
+        from .score import clear
+        D, _ = self.flood(a); c = np.argwhere((self.room > .135) & np.isfinite(D)); X = self.xy(c); d = np.array([t["x"], t["y"]]) - X; far = np.hypot(*d.T) - cam; off = np.abs(wrap(np.arctan2(-d[:, 1], -d[:, 0]) - t["yaw"]))
+        score = np.minimum(self.room[c[:, 0], c[:, 1]], .25) - .5 * np.abs(far - .3) - .1 * off; score[(far < .15) | (far > .45) | (off > .7)] = -np.inf
+        for i in np.argsort(-score):
+            if not np.isfinite(score[i]): break
+            if clear(self.S, X[i], X[i] + .97 * d[i]): return X[i], math.atan2(d[i, 1], d[i, 0])
+        raise RuntimeError(f"tag {t['id']} cannot be seen from anywhere the robot fits")
+
+
 def event2(s, on_step=None, v=.35):
     """Patrol the tags in ascending order with a 360 at each, then return to the start pose. Perfect knowledge; needs no exploration."""
-    from .mazes import N4, cells_of, edge
-    from .layout import unit_segments
     from .score import Referee
     R = Referee(s); n = [0]
     def cb(sim, ms):
         n[0] += 1
         if n[0] % 5 == 0: R.update()
         if on_step: on_step(sim, ms)
-    d = Driver(s, cb); sp = s.spec; s0 = np.array(sp["start"], float); C = s.p["arena"]["maze_cell"]; c, k = math.cos(-s0[2]), math.sin(-s0[2]); Rm = np.array([[c, -k], [k, c]]); P = lambda q: Rm @ ((np.array(q, float) - s0[:2]) * C)
-    cells = set(cells_of(sp)); W = {tuple(int(round(v)) for v in (*a, *b)) for a, b in unit_segments(sp["walls"])}; here = tuple(int(v) for v in np.floor(s0[:2]))
-    def path(a, b):
-        prev, todo = {a: None}, [a]
-        for q in todo:
-            for e in N4:
-                m = (q[0] + e[0], q[1] + e[1])
-                if m in cells and m not in prev and edge(q, e) not in W: prev[m] = q; todo.append(m)
-        out = [b]
-        while prev[out[-1]] is not None: out.append(prev[out[-1]])
-        return out[::-1][1:]
-    for t in sorted(sp.get("tags", []), key=lambda t: t["id"]):
-        x, y, a = t["pose"]; goal = (int(math.floor(x + .1 * math.cos(math.radians(a)))), int(math.floor(y + .1 * math.sin(math.radians(a)))))
-        d.route([P((q[0] + .5, q[1] + .5)) for q in path(here, goal)], v); here = goal; d.turn(wrap(math.radians(a) + math.pi - s0[2])); d.wait(.5)
+    d = Driver(s, cb); M = Planner(s.world); go = lambda q: d.route(M.way(s.pose()[:2], q), v)
+    for t in sorted(s.world.tags, key=lambda t: t["id"]):
+        q, a = M.lookout(t, s.pose()[:2], s.p["camera"]["pos"][0]); go(q); d.turn(a); d.wait(.5)
         g, last = 0.0, s.pose()[2]
         while g < 2 * math.pi + .05: d.step(0, 2.0); z = s.pose()[2]; g += wrap(z - last); last = z
         d.wait(.3)
-    d.route([P((q[0] + .5, q[1] + .5)) for q in path(here, tuple(int(v) for v in np.floor(s0[:2])))], v); d.go(np.zeros(2), .15) if np.hypot(*s.pose()[:2]) > .01 else None; d.turn(0.0); d.wait(.5); return R
+    go(np.zeros(2)); d.go(np.zeros(2), .15) if np.hypot(*s.pose()[:2]) > .01 else None; d.turn(0.0); d.wait(.5); return R

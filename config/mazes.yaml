@@ -1,0 +1,38 @@
+# Random Event 2 mazes: every setting, and named presets. Change them here, or per run:
+#     python -m mbot_sim.mazes    maze:7 width=6 loops=2 tags=5                  print the maze, launch nothing
+#     python -m mbot_sim.ros_node --world maze:7 --maze loopy tags=5 --viewer     launch it
+#     python tools/run_scenarios.py event2_explore --worlds maze:0-9 maze:hard:0-9 --maze standing=1
+# A value is a number, or a range "low-high" from which every seed draws. null = the value in config/robot.yaml.
+# Each setting has its own random numbers: changing the tags leaves the walls alone (unless they need more cells).
+default:
+  # floor plan
+  width: 3-6            # cells
+  height: 3-4           # cells
+  fill: 0.7-1.0         # share of the width x height rectangle that is kept; below 1 the outline gets irregular
+  walls: 0.25-0.5       # share of the openings between cells to wall off. Never cuts the maze in two, so it usually ends without loops
+  loops: null           # exact number of loops, e.g. 0, 2 or 1-3. When set, it decides the inside walls and `walls` is ignored
+  cell_size: null       # m (0.626)
+  wall_height: null     # m (0.30); must stay above the lidar (0.184)
+  crooked: null         # m, how far posts are out of line at level 1 (0.02)
+  # AprilTags, at most one per cell and none in the start cell
+  tags: 4               # how many; the rules say four
+  tag_ids: 1-9          # IDs to choose from: a range, or a list such as 2,4,7,11
+  tag_height: 0.10      # m, centre of the tag above the floor [A]
+  tag_size: 0.054       # m, black square. apriltag_ros must be told the same size (mbot_vision config)
+  # tags that stand on the floor by themselves; the others hang on walls
+  standing: 0.5         # share of the tags: 0 = all on walls, 1 = all standing [A]
+  stand_offset: 0-0.2   # cells, distance from the middle of the cell
+  stand_turn: 0-20      # deg, how far it is turned away from facing an opening of its cell
+  gap: 0.30             # m, smallest free width left on one side of a standing tag. The robot needs about 0.25 to turn around
+  stand_width: 0.10     # m, board the tag is stuck on (grows if the tag does not fit) [A]
+  stand_height: 0.15    # m [A]. BELOW the lidar (0.184): only the camera sees it. Use 0.25 for boards that the lidar sees too
+  stand_thickness: 0.01 # m [A]
+
+presets:
+  easy:     {width: 3, height: 3, fill: 1.0, loops: 1-2, stand_offset: 0.15-0.2, stand_turn: 0, gap: 0.32}
+  large:    {width: 6-8, height: 4-6, fill: 0.8-1.0}
+  loopy:    {loops: 1-4}
+  open:     {loops: 5-8, width: 5-6, height: 4, fill: 0.9-1.0}
+  wall_tags: {standing: 0}
+  standing_tags: {standing: 1}
+  hard:     {width: 5-7, height: 4-5, loops: 0-3, crooked: 0.03, standing: 1, stand_turn: 0-45}

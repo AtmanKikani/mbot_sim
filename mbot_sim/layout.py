@@ -43,14 +43,14 @@ class World:
     panels: np.ndarray                  # (n, 4) x0 y0 x1 y1 [m]
     start: np.ndarray                   # where the robot really starts (map origin +- placement error, or Level 3 anywhere)
     cones: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))
-    tags: list = field(default_factory=list)        # {id, x, y, z, yaw, size}: yaw = outward normal
+    tags: list = field(default_factory=list)        # {id, x, y, z, yaw, size, stand}: yaw = outward normal; stand = None or (width, height, thickness) of its own board
     crates: list = field(default_factory=list)      # {id, color, x, y, yaw}: forks enter along +-yaw
     path: np.ndarray = field(default_factory=lambda: np.zeros((0, 2)))
     meta: dict = field(default_factory=dict)
     arena: dict = field(default_factory=dict)
 
-    def segments(self):
-        """Outline of everything tall enough for the lidar, as (n, 4) segments."""
+    def segments(self, all=False):
+        """Outline of everything tall enough for the lidar, as (n, 4) segments. all: tag boards below the lidar as well."""
         S, h = [], self.arena["post"] / 2
         for x, y, a in self.posts:
             c = (rot(a) @ (np.array([[1, 1], [-1, 1], [-1, -1], [1, -1]]) * h).T).T + (x, y)
@@ -58,11 +58,20 @@ class World:
         for x0, y0, x1, y1 in self.panels:
             d = np.array([x1 - x0, y1 - y0]); n = np.array([-d[1], d[0]]) / np.linalg.norm(d) * self.arena["wall"] / 2
             S += [np.r_[x0 + s * n[0], y0 + s * n[1], x1 + s * n[0], y1 + s * n[1]] for s in (1, -1)]
+        for t in self.tags:
+            if t.get("stand") and (all or t["stand"][1] > self.arena.get("lidar_height", 0)):
+                c = self.board(t); S += [np.r_[c[i], c[(i + 1) % 4]] for i in range(4)]
         return np.array(S)
+
+    @staticmethod
+    def board(t):
+        """Corners of a standing tag's board; the tag is on its front."""
+        w, _, d = t["stand"]; return (rot(t["yaw"]) @ np.array([[0, w / 2], [-d, w / 2], [-d, -w / 2], [0, -w / 2]]).T).T + (t["x"], t["y"])
 
 
 def load_spec(name):
     if isinstance(name, dict): return name
+    if str(name).startswith("maze:"): from .mazes import from_name; return from_name(str(name))
     p = Path(name)
     return yaml.safe_load((p if p.suffix == ".yaml" else DIR / f"{name}.yaml").read_text())
 
@@ -90,12 +99,13 @@ def build(spec, arena, rng=None, level=0.0, start=None):
     tags = []
     for t in spec.get("tags", []):
         a = np.radians(t["pose"][2]) - s0[2]; xy = tf(t["pose"][:2])[0]
-        xy, a = snap(xy, a, panels, arena["wall"])
-        tags.append(dict(id=t["id"], x=xy[0], y=xy[1], z=t.get("z", arena["tag_height"]) + n(0.005), yaw=a, size=t.get("size", 0.054)))
+        if t.get("stand"): xy, a = xy + n(0.01, 2), a + n(np.radians(3))        # put down by hand
+        else: xy, a = snap(xy, a, panels, arena["wall"])
+        tags.append(dict(id=t["id"], x=xy[0], y=xy[1], z=t.get("z", arena["tag_height"]) + (0 if t.get("stand") else n(0.005)), yaw=a, size=t.get("size", 0.054), stand=t.get("stand")))
     if start is None: st = np.r_[n(0.005, 2), n(np.radians(0.5))]      # hand placement error
     else: st = np.r_[tf(start[:2])[0], start[2] - s0[2]]
     return World(spec["name"], posts, panels, st, cones, tags, crates, tf(spec["path"]) if spec.get("path") else np.zeros((0, 2)),
-                 {k: spec[k] for k in ("event", "time_limit", "notes", "cells") if k in spec}, dict(arena))
+                 {k: spec[k] for k in ("event", "time_limit", "notes", "cells", "maze") if k in spec}, dict(arena))
 
 
 def truth_grid(world, res=0.02, pad=0.3):

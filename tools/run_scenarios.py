@@ -2,6 +2,7 @@
 
     python tools/run_scenarios.py event1_raceline --seeds 0-19 --level 1 -j 5
     python tools/run_scenarios.py event2_explore --worlds maze:0-9 maze1 --level 1 -j 4
+    python tools/run_scenarios.py event2_explore --worlds maze:0-4 maze:hard:0-4 --maze tags=6 standing=1
 Results: results/<time>_<stack>/{summary.csv, <run>/score.json, map.npz, *.log}. Runs are real time and isolated from each other
 (own ROS_DOMAIN_ID, localhost). Keep -j at 5 or below on this laptop: SLAM needs its own core, or timing is no longer realistic.
 """
@@ -12,7 +13,8 @@ from pathlib import Path
 from queue import Queue
 import yaml
 
-SIM = Path(__file__).resolve().parents[1]
+SIM = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(SIM))
+from mbot_sim import mazes  # noqa: E402
 
 
 def spans(items):
@@ -35,7 +37,7 @@ def run_one(stack, world, seed, a, out, dom):
     out.mkdir(parents=True, exist_ok=True); env = {**os.environ, "ROS_DOMAIN_ID": str(dom), "OMP_NUM_THREADS": "1", "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp" if stack.get("camera") else "rmw_cyclonedds_cpp"}; procs = []       # why: see env.sh
     sim = [sys.executable, "-m", "mbot_sim.ros_node", "--world", world, "--seed", str(seed), "--level", str(a.level), "--duration", str(a.duration or stack.get("duration", 120)),
            "--until-rest", str(stack.get("until_rest", 0)), "--out", str(out / "score.json"), "--save-map", str(out / "map.npz")]
-    sim += (["--forklift"] if stack.get("forklift") or a.forklift else []) + (["--camera"] if stack.get("camera") else []) + (["--set", *a.set] if a.set else [])
+    sim += (["--forklift"] if stack.get("forklift") or a.forklift else []) + (["--camera"] if stack.get("camera") else []) + (["--set", *a.set] if a.set else []) + (["--maze", *a.maze] if a.maze and mazes.is_maze(world) else [])
     start = lambda cmd, name: procs.append(subprocess.Popen(cmd, env=env, cwd=SIM, stdout=open(out / f"{name}.log", "w"), stderr=subprocess.STDOUT, start_new_session=True))
     try:
         start(sim, "sim"); t0 = time.time()
@@ -65,11 +67,13 @@ def flat(d, pre=""):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument("stack"); p.add_argument("--worlds", nargs="*"); p.add_argument("--seeds", nargs="*", default=["0"])
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument("stack"); p.add_argument("--worlds", nargs="*"); p.add_argument("--maze", nargs="*", default=[], metavar="PRESET|KEY=VALUE", help="settings for the maze: worlds, see config/mazes.yaml"); p.add_argument("--seeds", nargs="*", default=["0"])
     p.add_argument("--level", type=float, default=1.0); p.add_argument("-j", type=int, default=4); p.add_argument("--duration", type=float); p.add_argument("--forklift", action="store_true"); p.add_argument("--set", nargs="*", default=[]); p.add_argument("--name")
     a = p.parse_args(); st = yaml.safe_load((SIM / "config/stacks.yaml").read_text())
     if a.stack not in st: sys.exit(f"stacks: {', '.join(st)}")
     st = st[a.stack]; root = SIM / "results" / f"{datetime.now():%Y%m%d_%H%M%S}_{a.name or a.stack}"; jobs = [(w, int(s)) for w in spans(a.worlds or [st["world"]]) for s in spans(a.seeds)]
+    try: [mazes.from_name(w, a.maze) for w, _ in jobs if mazes.is_maze(w)]             # a wrong setting should stop us here, not in every run
+    except ValueError as e: sys.exit(f"error: {e}")
     doms = Queue(); [doms.put(80 + i) for i in range(a.j)]; rows = []
     def job(w, s):
         d = doms.get()

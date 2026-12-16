@@ -42,22 +42,25 @@ def map_quality(world, grid, res, origin, tol=0.05):
                 shift_cm=[round(100 * float(x), 1) for x in q[:2]], turn_deg=round(math.degrees(q[2]), 2), verdict=v[0], points=v[1])
 
 
+def clear(S, p, q):
+    """True if the straight line p-q crosses none of the segments S."""
+    u = lambda a, b, c: (b[..., 0] - a[..., 0]) * (c[..., 1] - a[..., 1]) - (b[..., 1] - a[..., 1]) * (c[..., 0] - a[..., 0]); A, B = S[:, :2], S[:, 2:]
+    return not ((u(A, B, p) * u(A, B, q) < 0) & (u(p[None], q[None], A) * u(p[None], q[None], B) < 0)).any()
+
+
 class Referee:
     """Call update() after every sim.advance(), result(map) at the end."""
 
     def __init__(self, sim):
         self.s = sim; self.t_go = None; self.t_rest = 0.0; self.t_end = None; self.order = [t["id"] for t in sorted(sim.world.tags, key=lambda t: t["id"])]
-        self.visits, self.at, self.turned, self.yaw, self.off = [], None, 0.0, sim.pose()[2], 0.0; self.p0 = sim.pose()
+        self.visits, self.yaw, self.off = [], sim.pose()[2], 0.0; self.p0 = sim.pose(); self.where = self.p0[:2].copy(); self._fresh()
 
     def tag_in_view(self, t, reach=0.50, half_fov=math.radians(31)):
         x, y, a = self.s.pose(); c = self.s.p["camera"]["pos"][0]; cx, cy = x + c * math.cos(a), y + c * math.sin(a)
         dx, dy = t["x"] - cx, t["y"] - cy; d = math.hypot(dx, dy)
         facing = -(dx * math.cos(t["yaw"]) + dy * math.sin(t["yaw"])) / max(d, 1e-6) > 0.35
         if not (d < reach and facing and abs(wrap(math.atan2(dy, dx) - a)) < half_fov): return False
-        S = self.s.world.segments(); p, q = np.array([cx, cy]), np.array([cx + dx * .97, cy + dy * .97])       # wall in between?
-        u = lambda a, b, c: (b[..., 0] - a[..., 0]) * (c[..., 1] - a[..., 1]) - (b[..., 1] - a[..., 1]) * (c[..., 0] - a[..., 0])
-        A, B = S[:, :2], S[:, 2:]
-        return not ((u(A, B, p) * u(A, B, q) < 0) & (u(p[None], q[None], A) * u(p[None], q[None], B) < 0)).any()
+        return clear(self.s.world.segments(all=True), np.array([cx, cy]), np.array([cx + dx * .97, cy + dy * .97]))       # nothing in between?
 
     def update(self):
         s = self.s; v = s.twist(); moving = abs(v[0]) > .01 or abs(v[2]) > .05; p = s.pose()
@@ -66,17 +69,15 @@ class Referee:
             self.t_end = None
         elif self.t_go is not None and self.t_end is None: self.t_end = s.t
         if len(s.world.path) > 1: self.off = max(self.off, self._path_error(p[:2]))
-        dy = wrap(p[2] - self.yaw); self.yaw = p[2]
-        if self.at is None:
-            for t in s.world.tags:
-                if t["id"] not in self.visits and self.tag_in_view(t): self.at, self.turned, self.sweep, self.where = t["id"], 0.0, [0.0, 0.0], p[:2].copy()
-        else:
-            self.turned += dy; self.sweep = [min(self.sweep[0], self.turned), max(self.sweep[1], self.turned)]      # range of headings swept, whichever way
-            if np.hypot(*(p[:2] - self.where)) > .15:
-                here = next(t for t in s.world.tags if t["id"] == self.at)
-                if self.tag_in_view(here): self.where, self.turned, self.sweep = p[:2].copy(), 0.0, [0.0, 0.0]         # still driving up to it
-                else: self.at = None                                                            # drove on without the 360
-            elif self.sweep[1] - self.sweep[0] > math.radians(350): self.visits.append(self.at); self.at = None
+        self.turned += wrap(p[2] - self.yaw); self.yaw = p[2]; self.sweep = [min(self.sweep[0], self.turned), max(self.sweep[1], self.turned)]       # range of headings swept, whichever way
+        if abs(v[0]) > .06 or np.hypot(*(p[:2] - self.where)) > .15: self.where = p[:2].copy(); self._fresh()             # drove on: a 360 counts only on the spot
+        new = [t["id"] for t in s.world.tags if t["id"] not in self.visits and t["id"] not in self.seen and self.tag_in_view(t)]
+        if new and not self.seen: self._fresh()
+        self.seen += new
+        if self.seen and self.sweep[1] - self.sweep[0] > math.radians(350):            # one turn counts for one tag; with two in reach, for the one whose turn it is
+            want = next((i for i in self.order if i not in self.visits), None); self.visits.append(want if want in self.seen else self.seen[0]); self._fresh()
+
+    def _fresh(self): self.seen, self.turned, self.sweep = [], 0.0, [0.0, 0.0]
 
     def _path_error(self, p):
         a, b = self.s.world.path[:-1], self.s.world.path[1:]; d = b - a; t = np.clip(((p - a) * d).sum(1) / (d * d).sum(1), 0, 1)
@@ -112,6 +113,7 @@ class Referee:
                  end_odom=[round(100 * float(s.latest[1]["x"]), 2), round(100 * float(s.latest[1]["y"]), 2), round(math.degrees(wrap(float(s.latest[1]["th"]))), 2)],
                  odom_error_cm=round(100 * float(self._odom_err()), 2), hits={k: dict(first_s=round(v[0], 2), seconds=round(v[1], 2)) for k, v in s.hits.items()},
                  cones_moved=s.cones_moved(), max_tilt_deg=round(math.degrees(s.max_tilt), 1), battery_v=round(s.v_load, 2))
+        if "maze" in s.world.meta: r["maze"] = s.world.meta["maze"]
         m = map_quality(s.world, *occ) if occ is not None else None; r["map"] = m; mp = m["points"] if m else 0
         went = s.path_len > 0.5
         if ev == 1:

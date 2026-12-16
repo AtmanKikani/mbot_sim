@@ -157,12 +157,15 @@ class SimNode(Node):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); A = p.add_argument
-    A("--world", default="event1", help="a layout in layouts/, a .yaml file, or maze:SEED for a random Event 2 maze"); A("--seed", type=int, default=0); A("--level", type=float, default=0.0, help="domain randomisation: 0 none, 1 expected, 2 stress")
+    A("--world", default="event1", help="a layout in layouts/, a .yaml file, or maze:SEED or maze:PRESET:SEED for a random Event 2 maze"); A("--maze", nargs="*", default=[], metavar="PRESET|KEY=VALUE", help="settings of a random maze, e.g. loopy width=6 tags=5 standing=1. All of them: config/mazes.yaml"); A("--seed", type=int, default=0); A("--level", type=float, default=0.0, help="domain randomisation: 0 none, 1 expected, 2 stress")
     A("--forklift", action="store_true"); A("--camera", action="store_true"); A("--viewer", action="store_true"); A("--start", type=float, nargs=3, metavar=("X", "Y", "DEG"), help="start pose in cells (Event 2 Level 3); odometry still starts at 0")
     A("--set", nargs="*", default=[], metavar="KEY=VALUE", help="override robot.yaml, e.g. battery.idle=11.1"); A("--duration", type=float, default=0.0); A("--until-rest", type=float, default=0.0, help="stop once the robot has driven and then stood still this long"); A("--save-map", help="write the last /map and the true path here (.npz)"); A("--out", help="write the score here on exit")
     A("--sim-time", action="store_true", help="publish /clock (nodes need use_sim_time)"); A("--speed", type=float, default=1.0, help="with --sim-time")
     a, rest = p.parse_known_args(argv); import yaml; ov = {k: yaml.safe_load(v) for k, v in (x.split("=", 1) for x in a.set)}
-    world = mazes.generate(int(a.world[5:])) if a.world.startswith("maze:") else a.world
+    if a.maze and not mazes.is_maze(a.world): p.error("--maze only works with --world maze:SEED")
+    try: world = mazes.from_name(a.world, a.maze) if mazes.is_maze(a.world) else a.world
+    except ValueError as e: p.error(str(e))
+    if isinstance(world, dict): print(f"{a.world}: {mazes.summary(world)}\n{mazes.draw_text(world)}", flush=True)
     start = (a.start[0], a.start[1], math.radians(a.start[2])) if a.start else None
     if a.camera and "cyclone" in rclpy.utilities.get_rmw_implementation_identifier(): print("WARNING: images get lost on CycloneDDS, use RMW_IMPLEMENTATION=rmw_fastrtps_cpp for all nodes", flush=True)
     rclpy.init(args=rest); n = SimNode(a, lambda: Sim(world, a.seed, a.level, a.forklift, a.camera, overrides=ov, start=start))
